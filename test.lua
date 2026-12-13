@@ -211,6 +211,67 @@ tests[#tests + 1] = function()
 	check("manpager: exits cleanly", man_code == 0, "exit code " .. man_code)
 end
 
+-- :TeleRemoteTerm passes the rest of the args to a :term call in the parent
+-- `nvim +TeleRemoteTerm -- echo hello` == `nvim +TeleRemoteWait +'term echo hello'`
+local function run_term_case(name, extra_args, needle)
+	vim.cmd("only!")
+	pcall(vim.cmd, "silent! %bwipeout!")
+	local job = vim.fn.jobstart(
+		list_join(base_child_cmd, extra_args),
+		{ term = true }
+	)
+	assert(job > 0, name .. ": failed to start job")
+
+	local ok_open, ev = await_event("User", "TeleOpened", 3000)
+	assert(ok_open, name .. ": error waiting for TeleOpened: " .. vim.inspect(ev))
+	assert(ev.data and ev.data.bufs, name .. ": TeleOpened missing event.data.bufs")
+
+	-- terminal buffer running `term ...` in the parent
+	local term_buf
+	for _, buf in ipairs(ev.data.bufs) do
+		if vim.api.nvim_buf_is_valid(buf)
+			and vim.bo[buf].buftype == "terminal"
+			and vim.api.nvim_buf_get_name(buf):find(needle, 1, true) then
+			term_buf = buf
+			break
+		end
+	end
+	check(name .. ": terminal buffer opened", term_buf ~= nil,
+		vim.inspect(vim.tbl_map(vim.api.nvim_buf_get_name, vim.api.nvim_list_bufs())))
+
+	if term_buf then
+		local shown = false
+		vim.wait(1000, function()
+			shown = buf_shows(term_buf, needle)
+			return shown
+		end, 50)
+		local lines = vim.tbl_filter(
+			function(x) return #x ~= 0 end,
+			vim.api.nvim_buf_get_lines(term_buf, 0, -1, false)
+		)
+		check(name .. ": terminal ran command", shown,
+			table.concat(lines, "\n"))
+	end
+
+	-- scheduled to trigger after we yield in the await_event
+	vim.schedule_wrap(vim.api.nvim_buf_delete)(term_buf, { force = true })
+
+	local closed_ok = await_event("User", "TeleClosedAll", 3000)
+	check(name .. ": TeleClosedAll", closed_ok)
+
+	log("blocking until child exits")
+	local code = vim.fn.jobwait({ job }, 2000)[1]
+	check(name .. ": child exits", code == 0, "exit code " .. code)
+end
+
+tests[#tests + 1] = function()
+	run_term_case("term: with --", { "+TeleRemoteTerm", "--", "echo", "hello-from-term" }, "hello-from-term")
+end
+
+tests[#tests + 1] = function()
+	run_term_case("term: -- optional", { "+TeleRemoteTerm", "echo", "hello-no-dashes" }, "hello-no-dashes")
+end
+
 local main = coroutine.create(function()
 	local start = vim.fn.reltime()
 	for _, test in ipairs(tests) do
