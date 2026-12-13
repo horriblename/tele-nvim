@@ -14,6 +14,28 @@ parent session closes the file, before quiting the child session.
 
 This command reads directly from |v:argv| so it does not take any arguments.
 
+                                                             *:TeleRemoteTerm*
+
+From a child session, run a |:terminal| in the parent session, then wait until
+it is closed, before quiting the child session. The rest of the arguments are
+passed through to a |:term| call in the parent session; `--` separates them
+from any client-side flags and is optional when no `--flags` are present. E.g.
+
+>
+    nvim +TeleRemoteTerm -- echo hello
+    nvim +TeleRemoteTerm echo hello
+<
+
+are equivalent to
+
+>
+    nvim +TeleRemoteWait +'term echo hello'
+<
+
+The terminal is opened in the same window layout as normal buffers (a split
+for a single buffer, a tab with one window per buffer for several). Like
+|:TeleRemoteWait|, this command reads directly from |v:argv|.
+
 ==============================================================================
 Lua API                                                             *tele-api*
 
