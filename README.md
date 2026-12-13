@@ -31,6 +31,17 @@ The following section presents a few common usages of tele-nvim.
 nvim +TeleRemoteWait file.txt
 ```
 
+### Run a Command in a Terminal in the Parent Session
+
+```shell
+nvim +TeleRemoteTerm -- echo hello
+```
+
+`:TeleRemoteTerm` passes the rest of the args to a `:term` call in the parent
+session; the `--` is optional when no `--flags` are present. The example above
+is equivalent to `nvim +TeleRemoteWait +'term echo hello'`. The terminal
+window goes through the same window layout as normal buffers.
+
 ### Automatically Open Files in Parent Session
 
 Add this to the start of you `init.lua`:
